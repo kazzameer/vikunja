@@ -290,6 +290,12 @@ func TestTaskBucket_Update(t *testing.T) {
 		// ...and routed to the DEFAULT bucket (1), not left in the source
 		// bucket (2) and not placed in the done bucket (3).
 		assert.Equal(t, int64(1), tb.BucketID)
+		db.AssertExists(t, "task_bucket_history", map[string]interface{}{
+			"task_id":        28,
+			"from_bucket_id": 2,
+			"to_bucket_id":   1,
+			"reason":         "repeat",
+		}, false)
 
 		db.AssertExists(t, "tasks", map[string]interface{}{
 			"id":   28,

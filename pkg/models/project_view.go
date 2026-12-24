@@ -273,7 +273,7 @@ func (pv *ProjectView) ReadOne(s *xorm.Session, _ web.Auth) (err error) {
 // @Failure 403 {object} web.HTTPError "The user does not have access to the project view"
 // @Failure 500 {object} models.Message "Internal error"
 // @Router /projects/{project}/views/{id} [delete]
-func (pv *ProjectView) Delete(s *xorm.Session, _ web.Auth) (err error) {
+func (pv *ProjectView) Delete(s *xorm.Session, a web.Auth) (err error) {
 	// Resolve the view under the path project first: the buckets/positions below are deleted by
 	// view id alone, so without this guard a delete scoped to the wrong parent project would still
 	// wipe another project's buckets and positions while matching zero project_views rows.
@@ -281,9 +281,13 @@ func (pv *ProjectView) Delete(s *xorm.Session, _ web.Auth) (err error) {
 		return err
 	}
 
-	_, err = s.
-		Where("id = ? AND project_id = ?", pv.ID, pv.ProjectID).
-		Delete(&ProjectView{})
+	if err = lockPositionsForViewUpdate(s, pv.ID); err != nil {
+		return err
+	}
+	if err = recordBucketDepartures(s, a, "view_deleted", builder.Eq{"project_view_id": pv.ID}, 0); err != nil {
+		return err
+	}
+	_, err = s.Where("id = ? AND project_id = ?", pv.ID, pv.ProjectID).Delete(&ProjectView{})
 	if err != nil {
 		return
 	}
@@ -543,9 +547,23 @@ func insertTaskBuckets(s *xorm.Session, viewID, bucketID int64, taskIDs []int64)
 	for start := 0; start < len(taskIDs); start += batchSize {
 		batch := taskIDs[start:min(start+batchSize, len(taskIDs))]
 
+		// Do not log a placement for a row the conflict clause will skip.
+		var existing []int64
+		if err = s.Table("task_buckets").Where("project_view_id = ?", viewID).In("task_id", batch).Cols("task_id").Find(&existing); err != nil {
+			return err
+		}
+		skip := make(map[int64]bool, len(existing))
+		for _, id := range existing {
+			skip[id] = true
+		}
+		placements := make([]*TaskBucket, 0, len(batch))
 		placeholders := make([]string, 0, len(batch))
 		args := make([]interface{}, 1, len(batch)*3+1)
 		for _, taskID := range batch {
+			if !skip[taskID] {
+				placements = append(placements, &TaskBucket{TaskID: taskID, ProjectViewID: viewID, BucketID: bucketID})
+				skip[taskID] = true
+			}
 			placeholders = append(placeholders, "(?, ?, ?)")
 			args = append(args, taskID, bucketID, viewID)
 		}
@@ -554,6 +572,9 @@ func insertTaskBuckets(s *xorm.Session, viewID, bucketID int64, taskIDs []int64)
 
 		_, err = s.Exec(args...)
 		if err != nil {
+			return err
+		}
+		if err = recordPlacements(s, nil, "join", placements); err != nil {
 			return err
 		}
 	}

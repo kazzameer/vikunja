@@ -274,6 +274,9 @@ func duplicateViews(s *xorm.Session, pd *ProjectDuplicate, doer web.Auth, taskMa
 	}
 
 	if len(taskBuckets) > 0 {
+		if err = recordPlacements(s, doer, "copy", taskBuckets); err != nil {
+			return err
+		}
 		_, err = s.Insert(&taskBuckets)
 		if err != nil {
 			return err

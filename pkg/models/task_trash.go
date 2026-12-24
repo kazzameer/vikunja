@@ -151,7 +151,7 @@ func (t *Task) Restore(s *xorm.Session, a web.Auth) error {
 		return err
 	}
 
-	if err := placeTasksInViews(s, a, views, []*Task{t}, true, nil); err != nil {
+	if err := placeTasksInViews(s, a, views, []*Task{t}, true, nil, "restore"); err != nil {
 		return err
 	}
 

@@ -8,6 +8,7 @@ import {
 	type TaskFilterParams,
 	type TaskResponse,
 } from './tasks'
+import {bucketHistoryKeys} from './taskBucketHistory'
 import {kanbanKeys, type BoardData} from './kanban'
 import {totalPagesFor} from './pagination'
 import {getCachedProject} from './projects'
@@ -204,6 +205,7 @@ export async function invalidateTaskMembership(
 	refetchType: 'none' | 'active' = 'none',
 ) {
 	await Promise.all([
+		client.invalidateQueries({queryKey: id === undefined ? bucketHistoryKeys.all : bucketHistoryKeys.task(id)}),
 		client.invalidateQueries({queryKey: taskKeys.lists, refetchType}),
 		client.invalidateQueries({queryKey: taskKeys.allLists, refetchType}),
 		// Refetching a board returns only the first page per bucket, so mutations patch it instead of refetching.

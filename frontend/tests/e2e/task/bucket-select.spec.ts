@@ -55,6 +55,8 @@ test.describe('Task Bucket Select', () => {
 		await page.locator('.kanban .bucket .tasks .task').filter({hasText: task.title}).click()
 		await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}`))
 
+		const history = page.locator('.bucket-history')
+		await history.locator('summary').click()
 		// Click the bucket name to open the dropdown
 		await page.locator('.task-view .subtitle .bucket-name').click()
 		// Select the other bucket
@@ -62,6 +64,12 @@ test.describe('Task Bucket Select', () => {
 
 		await expect(page.locator('.global-notification')).toContainText('Success')
 		await expect(page.locator('.task-view .subtitle')).toContainText(buckets[1].title)
+		await expect(history.locator('li').first()).toContainText(buckets[0].title)
+		await expect(history.locator('li').first()).toContainText(buckets[1].title)
+		await page.reload()
+		await history.locator('summary').click()
+		await expect(history.locator('li').first()).toContainText(buckets[0].title)
+		await expect(history.locator('li').first()).toContainText(buckets[1].title)
 	})
 
 	test('Does not show the bucket selector when project has no kanban view', async ({authenticatedPage: page}) => {

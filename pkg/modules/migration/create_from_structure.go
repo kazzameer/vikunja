@@ -761,6 +761,9 @@ func createProjectWithEverything(s *xorm.Session, project *models.ProjectWithTas
 		}
 	}
 
+	if err = models.FinalizeImportedBucketHistory(s, user, tasksToCreate); err != nil {
+		return err
+	}
 	project.Tasks = tasks
 	project.Buckets = originalBuckets
 
