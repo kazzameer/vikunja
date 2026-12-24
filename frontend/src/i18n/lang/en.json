@@ -1111,6 +1111,34 @@
     }
   },
   "task": {
+    "bucketHistory": {
+      "title": "Movement history",
+      "more": "Show earlier changes",
+      "empty": "No bucket changes yet.",
+      "error": "Could not load movement history.",
+      "actor": {
+        "system": "System",
+        "link": "Shared link",
+        "user": "Deleted user"
+      },
+      "reason": {
+        "baseline": "At history start",
+        "move": "Moved",
+        "done": "Completed",
+        "reopen": "Reopened",
+        "repeat": "Next occurrence",
+        "create": "Created",
+        "restore": "Restored",
+        "project": "Project changed",
+        "copy": "Copied",
+        "import": "Imported",
+        "join": "Added to board",
+        "filter": "Filter sync",
+        "trash": "Moved to trash",
+        "bucket_deleted": "Bucket deleted",
+        "view_deleted": "Board deleted"
+      }
+    },
     "new": "Create a task",
     "createSuccess": "The task was successfully created.",
     "bulkCreateUnexpectedResponse": "The server returned an unexpected number of created tasks.",
