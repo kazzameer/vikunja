@@ -44,6 +44,8 @@ jobs:
       - name: Git describe
         id: ghd
         uses: proudust/gh-describe@9b42731dd866e3cd8165a65f94cc58613def3114 # v2.2.2
+        with:
+          default: ${{ github.sha }}
       - name: Set up Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
@@ -431,6 +433,10 @@ jobs:
       - name: Git describe
         id: ghd
         uses: proudust/gh-describe@9b42731dd866e3cd8165a65f94cc58613def3114 # v2.2.2
+        with:
+          default: ${{ github.sha }}
+      - name: Test embedded frontend checks
+        run: node --test build/verify-frontend.test.mjs
       - name: Inject frontend version
         working-directory: frontend
         run: |
