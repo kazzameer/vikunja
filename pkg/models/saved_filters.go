@@ -615,7 +615,7 @@ func addTaskToFilterViews(s *xorm.Session, task *Task, views []filterView, state
 		}
 
 		if taskBucket != nil {
-			if err := taskBucket.upsert(s); err != nil {
+			if err := taskBucket.moveWithHistory(s, nil, "filter"); err != nil {
 				return err
 			}
 		}
@@ -775,10 +775,16 @@ func RegisterAddTaskToFilterViewCron() {
 		}
 
 		for viewID, staleIDs := range staleTaskIDsByView {
-			deleteStaleFilterTasks(s, logPrefix, viewID, staleIDs)
+			if err := deleteStaleFilterTasks(s, viewID, staleIDs); err != nil {
+				log.Errorf("%sError removing stale placements: %s", logPrefix, err)
+				return
+			}
 		}
 
-		upsertRelatedTaskProperties(s, logPrefix, newTaskBuckets, newTaskPositions)
+		if err := upsertRelatedTaskProperties(s, newTaskBuckets, newTaskPositions); err != nil {
+			log.Errorf("%sError inserting filter placements: %s", logPrefix, err)
+			return
+		}
 
 		for _, data := range viewsToRecalc {
 			if err := RecalculateTaskPositions(s, data.view, &user.User{ID: data.ownerID}); err != nil {
@@ -795,20 +801,20 @@ func RegisterAddTaskToFilterViewCron() {
 	}
 }
 
-func upsertRelatedTaskProperties(s *xorm.Session, logPrefix string, newTaskBuckets []*TaskBucket, newTaskPositions []*TaskPosition) {
-	var err error
+func upsertRelatedTaskProperties(s *xorm.Session, newTaskBuckets []*TaskBucket, newTaskPositions []*TaskPosition) error {
 	if len(newTaskBuckets) > 0 {
-		_, err = s.Insert(newTaskBuckets)
-		if err != nil {
-			log.Errorf("%sError inserting task buckets: %s", logPrefix, err)
+		if _, err := s.Insert(newTaskBuckets); err != nil {
+			return err
+		}
+		if err := recordPlacements(s, nil, "filter", newTaskBuckets); err != nil {
+			return err
 		}
 	}
 	if len(newTaskPositions) > 0 {
-		_, err = s.Insert(newTaskPositions)
-		if err != nil {
-			log.Errorf("%sError inserting task positions: %s", logPrefix, err)
-		}
+		_, err := s.Insert(newTaskPositions)
+		return err
 	}
+	return nil
 }
 
 func taskIDSet(tasks []*Task) map[int64]struct{} {
@@ -828,21 +834,17 @@ func staleFilterTaskIDs(savedTaskBucketMap map[int64]*TaskBucket, matchingTaskID
 	return taskIDs
 }
 
-func deleteStaleFilterTasks(s *xorm.Session, logPrefix string, viewID int64, taskIDs []int64) {
+func deleteStaleFilterTasks(s *xorm.Session, viewID int64, taskIDs []int64) error {
 	if len(taskIDs) == 0 {
-		return
+		return nil
 	}
-
-	_, err := s.Where(builder.Eq{"project_view_id": viewID}).
-		And(builder.In("task_id", taskIDs)).
-		Delete(&TaskBucket{})
-	if err != nil {
-		log.Errorf("%sError deleting task buckets: %s", logPrefix, err)
+	cond := builder.And(builder.Eq{"project_view_id": viewID}, builder.In("task_id", taskIDs))
+	if err := recordBucketDepartures(s, nil, "filter", cond, 0); err != nil {
+		return err
 	}
-	_, err = s.Where(builder.Eq{"project_view_id": viewID}).
-		And(builder.In("task_id", taskIDs)).
-		Delete(&TaskPosition{})
-	if err != nil {
-		log.Errorf("%sError deleting task positions: %s", logPrefix, err)
+	if _, err := s.Where(cond).Delete(&TaskBucket{}); err != nil {
+		return err
 	}
+	_, err := s.Where(cond).Delete(&TaskPosition{})
+	return err
 }

@@ -1196,7 +1196,7 @@ func createTasksInViews(s *xorm.Session, projectID int64, tasks []*Task, a web.A
 		return err
 	}
 
-	err = placeTasksInViews(s, a, views, tasks, setBucket, taskProvidedBucket)
+	err = placeTasksInViews(s, a, views, tasks, setBucket, taskProvidedBucket, "create")
 	if err != nil {
 		return err
 	}
@@ -1248,7 +1248,7 @@ func createTasksInViews(s *xorm.Session, projectID int64, tasks []*Task, a web.A
 	return
 }
 
-func placeTasksInViews(s *xorm.Session, a web.Auth, views []*ProjectView, tasks []*Task, setBucket bool, providedBuckets map[int64]*Bucket) error {
+func placeTasksInViews(s *xorm.Session, a web.Auth, views []*ProjectView, tasks []*Task, setBucket bool, providedBuckets map[int64]*Bucket, reason string) error {
 	positions, taskBuckets, err := setTasksInBucketInViews(s, views, tasks, a, setBucket, providedBuckets)
 	if err != nil {
 		return err
@@ -1282,7 +1282,7 @@ func placeTasksInViews(s *xorm.Session, a web.Auth, views []*ProjectView, tasks 
 		}
 	}
 
-	return nil
+	return recordPlacements(s, a, reason, taskBuckets)
 }
 
 func setTasksInBucketInViews(s *xorm.Session, views []*ProjectView, tasks []*Task, a web.Auth, setBucket bool, providedBuckets map[int64]*Bucket) ([]*TaskPosition, []*TaskBucket, error) {
@@ -1560,6 +1560,9 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 
 	// When a task was moved between projects, ensure it is in the correct bucket
 	if t.ProjectID != ot.ProjectID {
+		if err = recordBucketDepartures(s, a, "project", builder.Eq{"task_id": t.ID}, 0); err != nil {
+			return err
+		}
 		_, err = s.Where("task_id = ?", t.ID).Delete(&TaskBucket{})
 		if err != nil {
 			return err
@@ -1584,7 +1587,7 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 				ProjectViewID: view.ID,
 				ProjectID:     t.ProjectID,
 			}
-			err = updateTaskBucket(s, a, tb)
+			err = updateTaskBucket(s, a, tb, "project")
 			if err != nil {
 				return err
 			}
@@ -1861,7 +1864,7 @@ func (t *Task) moveTaskToDoneBuckets(s *xorm.Session, a web.Auth, views []*Proje
 			ProjectViewID: view.ID,
 			ProjectID:     t.ProjectID,
 		}
-		err = updateTaskBucket(s, a, tb)
+		err = updateTaskBucket(s, a, tb, t.bucketChangeReason())
 		if err != nil {
 			return err
 		}
@@ -1895,7 +1898,7 @@ func (t *Task) moveTaskToDefaultBuckets(s *xorm.Session, a web.Auth, views []*Pr
 				ProjectViewID: view.ID,
 				ProjectID:     t.ProjectID,
 			}
-			if err := updateTaskBucket(s, a, tb); err != nil {
+			if err := updateTaskBucket(s, a, tb, "repeat"); err != nil {
 				return err
 			}
 		}
@@ -2264,6 +2267,9 @@ func (t *Task) Delete(s *xorm.Session, a web.Auth) (err error) {
 	fullTask.IsFavorite = false
 	fullTask.Subscription = nil
 
+	if err = recordBucketDepartures(s, a, "trash", builder.Eq{"task_id": t.ID}, 0); err != nil {
+		return err
+	}
 	// Bucket and position rows are removed right away because bucket counts
 	// don't join the tasks table and would leak soft-deleted tasks; Restore
 	// places the task again. All other related data is kept until the cleanup
@@ -2407,6 +2413,9 @@ func hardDeleteTask(s *xorm.Session, t *Task) (err error) {
 		return
 	}
 
+	if _, err = s.Where("task_id = ?", t.ID).Delete(&TaskBucketHistory{}); err != nil {
+		return err
+	}
 	_, err = s.Where("task_id = ?", t.ID).Delete(&TaskIndexAlias{})
 	if err != nil {
 		return

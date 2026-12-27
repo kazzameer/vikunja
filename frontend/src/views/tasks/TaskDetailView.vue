@@ -442,6 +442,11 @@
 						</div>
 					</div>
 
+					<TaskBucketHistory
+						:key="taskId"
+						:task-id="taskId"
+					/>
+
 					<!-- Comments -->
 					<Comments
 						:can-write="canWrite"
@@ -677,6 +682,7 @@ import Attachments from '@/components/tasks/partials/Attachments.vue'
 import TaskTimeTracking from '@/components/time-tracking/TaskTimeTracking.vue'
 import ChecklistSummary from '@/components/tasks/partials/ChecklistSummary.vue'
 import ColorPicker from '@/components/input/ColorPicker.vue'
+import TaskBucketHistory from '@/components/tasks/partials/TaskBucketHistory.vue'
 import Comments from '@/components/tasks/partials/Comments.vue'
 import CreatedUpdated from '@/components/tasks/partials/CreatedUpdated.vue'
 import Datepicker from '@/components/input/Datepicker.vue'

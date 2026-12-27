@@ -76,7 +76,7 @@ func (b *TaskBucket) CanUpdate(s *xorm.Session, a web.Auth) (bool, error) {
 	return taskFitsView(s, a, view, b.TaskID)
 }
 
-func (b *TaskBucket) upsert(s *xorm.Session) (err error) {
+func (b *TaskBucket) upsert(s *xorm.Session, a web.Auth, previousID int64, reason string) (err error) {
 	// A native upsert moves the task in one atomic statement, without
 	// depending on the affected-row count (MySQL/MariaDB report 0 affected
 	// rows for an unchanged value).
@@ -89,12 +89,15 @@ func (b *TaskBucket) upsert(s *xorm.Session) (err error) {
 	// table ourselves to honor a configured postgres schema (database.schema).
 	table := s.Engine().TableName(b, true)
 	query := "INSERT INTO " + table + " (task_id, project_view_id, bucket_id) VALUES (?, ?, ?) " + onConflict
-	_, err = s.Exec(query, b.TaskID, b.ProjectViewID, b.BucketID)
-	return
+	if _, err = s.Exec(query, b.TaskID, b.ProjectViewID, b.BucketID); err != nil {
+		return err
+	}
+	change := &TaskBucketHistory{TaskID: b.TaskID, ProjectViewID: b.ProjectViewID, FromBucketID: previousID, ToBucketID: b.BucketID}
+	return recordBucketChanges(s, a, reason, []*TaskBucketHistory{change})
 }
 
 // updateTaskBucket is internally used to actually do the update.
-func updateTaskBucket(s *xorm.Session, a web.Auth, b *TaskBucket) (err error) {
+func updateTaskBucket(s *xorm.Session, a web.Auth, b *TaskBucket, reason string) (err error) {
 	oldTaskBucket := &TaskBucket{}
 	_, err = s.
 		Where("task_id = ? AND project_view_id = ?", b.TaskID, b.ProjectViewID).
@@ -178,6 +181,7 @@ func updateTaskBucket(s *xorm.Session, a web.Auth, b *TaskBucket) (err error) {
 	}
 
 	if doneChanged {
+		reason = task.bucketChangeReason()
 		if task.Done {
 			task.DoneAt = time.Now()
 		} else {
@@ -217,7 +221,7 @@ func updateTaskBucket(s *xorm.Session, a web.Auth, b *TaskBucket) (err error) {
 					ProjectViewID: v.ID,
 					BucketID:      v.DoneBucketID,
 				}
-				err = newBucket.upsert(s)
+				err = newBucket.moveWithHistory(s, a, "done")
 				if err != nil {
 					return
 				}
@@ -226,9 +230,8 @@ func updateTaskBucket(s *xorm.Session, a web.Auth, b *TaskBucket) (err error) {
 	}
 
 	if updateBucket {
-		err = b.upsert(s)
-		if err != nil {
-			return
+		if err = b.upsert(s, a, oldTaskBucket.BucketID, reason); err != nil {
+			return err
 		}
 		bucket.Count++
 	}
@@ -270,7 +273,7 @@ func (b *TaskBucket) Update(s *xorm.Session, a web.Auth) (err error) {
 		return err
 	}
 
-	err = updateTaskBucket(s, a, b)
+	err = updateTaskBucket(s, a, b, "move")
 	if err != nil {
 		return err
 	}

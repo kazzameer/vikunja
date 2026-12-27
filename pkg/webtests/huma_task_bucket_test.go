@@ -165,3 +165,21 @@ func TestTaskBucketV2(t *testing.T) {
 		require.Equal(t, http.StatusForbidden, rec.Code, "body: %s", rec.Body.String())
 	})
 }
+
+func TestTaskBucketHistoryV2(t *testing.T) {
+	e, err := setupTestEnv()
+	require.NoError(t, err)
+	token := humaTokenFor(t, &testuser1)
+	const path = "/api/v2/tasks/3/bucket-history"
+	rec := humaRequest(t, e, http.MethodPut, "/api/v2/projects/1/views/4/buckets/1/tasks", `{"task_id":3}`, token, "")
+	require.Equal(t, http.StatusOK, rec.Code)
+	rec = humaRequest(t, e, http.MethodGet, path, "", token, "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"from_title":"testbucket2"`)
+	assert.Contains(t, rec.Body.String(), `"to_title":"testbucket1"`)
+	assert.NotContains(t, rec.Body.String(), "actor_id")
+	rec = humaRequest(t, e, http.MethodGet, path, "", humaTokenFor(t, &testuser15), "")
+	require.Contains(t, []int{http.StatusForbidden, http.StatusNotFound}, rec.Code)
+	rec = humaRequest(t, e, http.MethodGet, "/api/v2/tasks/999999/bucket-history", "", token, "")
+	require.Equal(t, http.StatusNotFound, rec.Code)
+}

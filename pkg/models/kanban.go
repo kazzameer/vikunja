@@ -24,6 +24,7 @@ import (
 	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/user"
 	"code.vikunja.io/api/pkg/web"
+	"xorm.io/builder"
 	"xorm.io/xorm"
 )
 
@@ -376,6 +377,9 @@ func (b *Bucket) Update(s *xorm.Session, _ web.Auth) (err error) {
 // @Router /projects/{projectID}/views/{view}/buckets/{bucketID} [delete]
 func (b *Bucket) Delete(s *xorm.Session, a web.Auth) (err error) {
 
+	if err = lockPositionsForViewUpdate(s, b.ProjectViewID); err != nil {
+		return err
+	}
 	// Prevent removing the last bucket
 	total, err := s.Where("project_view_id = ?", b.ProjectViewID).Count(&Bucket{})
 	if err != nil {
@@ -409,11 +413,19 @@ func (b *Bucket) Delete(s *xorm.Session, a web.Auth) (err error) {
 		}
 	}
 
-	defaultBucketID, err := getDefaultBucketID(s, pv)
-	if err != nil {
-		return err
+	defaultBucketID := pv.DefaultBucketID
+	if defaultBucketID == 0 {
+		// The leftmost bucket can itself be the one being removed.
+		var next Bucket
+		if _, err = s.Where("project_view_id = ? AND id != ?", pv.ID, b.ID).OrderBy("position asc, id asc").Get(&next); err != nil {
+			return err
+		}
+		defaultBucketID = next.ID
 	}
 
+	if err = recordBucketDepartures(s, a, "bucket_deleted", builder.Eq{"bucket_id": b.ID}, defaultBucketID); err != nil {
+		return err
+	}
 	// Remove all associations of tasks to that bucket
 	_, err = s.
 		Where("bucket_id = ?", b.ID).

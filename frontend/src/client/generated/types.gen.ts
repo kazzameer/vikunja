@@ -1442,6 +1442,18 @@ export type PaginatedTaskAttachment = {
     total_pages?: number;
 };
 
+export type PaginatedTaskBucketHistory = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    items?: Array<TaskBucketHistory> | null;
+    page?: number;
+    per_page?: number;
+    total?: number;
+    total_pages?: number;
+};
+
 export type PaginatedTaskComment = {
     /**
      * A URL to the JSON Schema for this object.
@@ -2475,6 +2487,61 @@ export type TaskBucket = {
      * The id of the task to place in the bucket.
      */
     task_id?: number;
+};
+
+export type TaskBucketHistory = {
+    /**
+     * Current display name if the account still exists.
+     */
+    actor_name?: string;
+    /**
+     * user, link or system.
+     */
+    actor_type?: string;
+    /**
+     * Time the change was recorded.
+     */
+    created_at?: string;
+    /**
+     * Previous bucket, or zero for an initial placement.
+     */
+    from_bucket_id?: number;
+    /**
+     * Previous bucket name before any later renames.
+     */
+    from_title?: string;
+    /**
+     * Monotonic event id, including moves in the same second.
+     */
+    id?: number;
+    /**
+     * Project or saved filter owning the board at the time.
+     */
+    project_id?: number;
+    /**
+     * Board where the change took place.
+     */
+    project_view_id?: number;
+    /**
+     * Cause of the placement. A baseline is an observation, not a move.
+     */
+    reason?: string;
+    /**
+     * Task whose placement changed.
+     */
+    task_id?: number;
+    /**
+     * Actual destination, or zero when leaving the board.
+     */
+    to_bucket_id?: number;
+    /**
+     * Destination name at the time of the change.
+     */
+    to_title?: string;
+    /**
+     * Board name at the time of the change.
+     */
+    view_title?: string;
 };
 
 export type TaskCollection = {
@@ -4684,6 +4751,14 @@ export type PaginatedTaskWritable = {
 
 export type PaginatedTaskAttachmentWritable = {
     items?: Array<TaskAttachmentWritable> | null;
+    page?: number;
+    per_page?: number;
+    total?: number;
+    total_pages?: number;
+};
+
+export type PaginatedTaskBucketHistoryWritable = {
+    items?: Array<TaskBucketHistory> | null;
     page?: number;
     per_page?: number;
     total?: number;
@@ -10359,6 +10434,46 @@ export type TaskAttachmentsPreviewResponses = {
 };
 
 export type TaskAttachmentsPreviewResponse = TaskAttachmentsPreviewResponses[keyof TaskAttachmentsPreviewResponses];
+
+export type TaskBucketHistoryListData = {
+    body?: never;
+    path: {
+        task: number;
+    };
+    query?: {
+        /**
+         * 1-based page number.
+         */
+        page?: number;
+        /**
+         * Items per page. Defaults to the instance's configured maximum (service.maxitemsperpage, reported as max_items_per_page by /info) and is silently capped at it; asking for more is not an error.
+         */
+        per_page?: number;
+        /**
+         * Search query; filters the list to items matching this string.
+         */
+        q?: string;
+    };
+    url: '/tasks/{task}/bucket-history';
+};
+
+export type TaskBucketHistoryListErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type TaskBucketHistoryListError = TaskBucketHistoryListErrors[keyof TaskBucketHistoryListErrors];
+
+export type TaskBucketHistoryListResponses = {
+    /**
+     * OK
+     */
+    200: PaginatedTaskBucketHistory;
+};
+
+export type TaskBucketHistoryListResponse = TaskBucketHistoryListResponses[keyof TaskBucketHistoryListResponses];
 
 export type TaskCommentsListData = {
     body?: never;
