@@ -32,6 +32,11 @@ RUN export PATH=$PATH:$GOPATH/bin && \
 
 RUN mkdir -p /tmp && chmod 1777 /tmp
 
+FROM frontendbuilder AS verified
+COPY --from=apibuilder /build/vikunja-* /tmp/vikunja
+COPY build/verify-frontend.mjs /tmp/
+RUN node /tmp/verify-frontend.mjs /tmp/vikunja /build/dist && mkdir /empty
+
 #  ┬─┐┬ ┐┌┐┐┌┐┐┬─┐┬─┐
 #  │┬┘│ │││││││├─ │┬┘
 #  ┘└┘┘─┘┘└┘┘└┘┴─┘┘└┘
@@ -42,7 +47,7 @@ FROM scratch
 LABEL org.opencontainers.image.authors='maintainers@vikunja.io'
 LABEL org.opencontainers.image.url='https://vikunja.io'
 LABEL org.opencontainers.image.documentation='https://vikunja.io/docs'
-LABEL org.opencontainers.image.source='https://code.vikunja.io/vikunja'
+LABEL org.opencontainers.image.source='https://github.com/kazzameer/vikunja'
 LABEL org.opencontainers.image.licenses='AGPLv3'
 LABEL org.opencontainers.image.title='Vikunja'
 
@@ -52,6 +57,9 @@ EXPOSE 3456
 
 COPY --from=apibuilder --chown=1000:1000 --chmod=1777 /tmp /tmp
 
+COPY --from=verified --chown=1000:1000 --chmod=0750 /empty/ /db/
+COPY --from=verified --chown=1000:1000 --chmod=0750 /empty/ /app/vikunja/files/
+
 USER 1000
 
 ENV VIKUNJA_SERVICE_ROOTPATH=/app/vikunja/
@@ -60,5 +68,5 @@ ENV VIKUNJA_DATABASE_PATH=/db/vikunja.db
 # on Vikunja's listen sockets. Remove once host kernels are patched.
 ENV GODEBUG=multipathtcp=0
 
-COPY --from=apibuilder /build/vikunja-* vikunja
+COPY --from=verified /tmp/vikunja vikunja
 COPY --from=apibuilder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
